@@ -1,0 +1,34 @@
+# Archives
+*.zip
+
+# Input & nested data directories
+data/
+
+# Docs: only push docs/deliverables/
+/docs/*
+!/docs/deliverables/
+
+# Large generated graph exports (> GitHub 100MB file limit)
+kg_rule/export/nodes.json
+kg_rule/export/relationships.json
+kg_rule/export_rule/nodes.json
+kg_rule/export_rule/relationships.json
+kg_rule/build_graph_2026-12-04/
+
+# Secrets & environment files
+.env
+*.env
+!.env.example
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# OS / IDE / runtime artifacts
+.DS_Store
+Thumbs.db
+.github/modernize/

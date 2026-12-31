@@ -1,0 +1,73 @@
+# project name pinned: keeps the existing Neo4j volume (kg_poc_kg_poc_neo4j_data) after kg_poc/ -> kg_rule/
+name: kg_poc
+
+services:
+  neo4j:
+    image: neo4j:5.26.0-community
+    container_name: kg_poc_neo4j
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-kgpassword}
+      NEO4J_server_memory_heap_max__size: 2G
+      NEO4J_server_memory_pagecache_size: 1G
+    ports:
+      - "127.0.0.1:${NEO4J_HTTP_PORT:-7476}:7474"
+      - "127.0.0.1:${NEO4J_BOLT_PORT:-7689}:7687"
+    volumes:
+      - kg_poc_neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u ${NEO4J_USER:-neo4j} -p ${NEO4J_PASSWORD:-kgpassword} 'RETURN 1' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  build:
+    build: .
+    profiles: ["pipeline"]
+    command: >
+      sh -c "python src/kg_pipeline.py
+      --input-jsonl /workspace_data/data/branch_E.jsonl
+      --poi-company-csv /workspace_data/data/branch_E_with_poi_company_fuzzy_strict.csv
+      --poi-sqlite /workspace_data/data/poi_data/vn_places_offline.db
+      --old-prov-csv /workspace_data/data/cong_du_lieu_63_tinh_cu-v3.csv
+      --new-prov-csv /workspace_data/data/cong_du_lieu_34_tinh_moi-v3.csv
+      --out-dir /app/export_rule
+      && python src/merge_llm_overlay.py --base /app/export_rule --out /app/export
+      --fpt /workspace_data/kg_llm/fpt/output/fpt_wide3_dedup
+      --decisions /workspace_data/kg_llm/fpt/output/merge_decisions.csv"
+    volumes:
+      - ..:/workspace_data:ro
+      - ./export_rule:/app/export_rule
+      - ./export:/app/export
+
+  ingest:
+    build: .
+    profiles: ["pipeline"]
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-kgpassword}
+      EXPORT_DIR: /app/export
+    command: python src/neo4j_loader.py --uri bolt://neo4j:7687 --export-dir /app/export --wipe
+    volumes:
+      - ./export:/app/export:ro
+
+  evaluate:
+    build: .
+    profiles: ["pipeline"]
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-kgpassword}
+    command: >
+      python src/query_runner.py --neo4j --uri bolt://neo4j:7687 --out /app/export/neo4j_benchmark.json
+    volumes:
+      - ./export:/app/export
+
+volumes:
+  kg_poc_neo4j_data:
